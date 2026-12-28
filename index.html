@@ -1,0 +1,154 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Семейный бюджет</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; background: #f4f5f7; margin: 0; color: #222; }
+header { background: #233b53; color: white; padding: 22px; text-align: center; }
+main { max-width: 1000px; margin: auto; padding: 16px; }
+section { background: white; padding: 18px; margin-bottom: 16px; border-radius: 12px; }
+input, select, button { font: inherit; padding: 12px; margin: 5px 0; width: 100%; border: 1px solid #ccc; border-radius: 7px; }
+button { background: #233b53; color: white; cursor: pointer; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 10px; }
+.card { background: #eef2f5; padding: 15px; border-radius: 8px; }
+strong { display: block; margin-top: 8px; font-size: 22px; }
+small { color: #555; }
+article { border-bottom: 1px solid #ddd; padding: 12px 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header>
+<h1>Наш семейный бюджет</h1>
+<p>Доходы, расходы, кредиты и накопления</p>
+</header>
+<main>
+<section>
+<h2>Общий баланс</h2>
+<div class="cards">
+<div class="card">Доходы<strong id="income">0 ₽</strong></div>
+<div class="card">Расходы<strong id="expense">0 ₽</strong></div>
+<div class="card">Остаток<strong id="balance">0 ₽</strong></div>
+<div class="card">Долги<strong id="debt">0 ₽</strong></div>
+</div>
+<p><small>Тестовая версия. Данные пока сохраняются только в этом браузере. Используйте вымышленные суммы.</small></p>
+</section>
+
+<section>
+<h2>Доходы и расходы</h2>
+<form id="operation">
+<select name="type">
+<option value="income">Доход</option>
+<option value="expense">Расход</option>
+</select>
+<input name="name" placeholder="Название операции" required>
+<input name="amount" type="number" min="0.01" step="0.01" placeholder="Сумма, ₽" required>
+<input name="date" type="date" required>
+<button>Добавить операцию</button>
+</form>
+<div id="operations"></div>
+</section>
+
+<section>
+<h2>Кредиты и долги</h2>
+<form id="credit">
+<input name="name" placeholder="Банк или название кредита" required>
+<label>Первоначальная сумма кредита</label>
+<input name="original" type="number" min="0" step="0.01" required>
+<label>Текущий остаток долга</label>
+<input name="remaining" type="number" min="0" step="0.01" required>
+<label>Годовая процентная ставка, %</label>
+<input name="rate" type="number" min="0" step="0.01" required>
+<label>Ежемесячный платёж, ₽</label>
+<input name="payment" type="number" min="0" step="0.01" required>
+<label>Дата начала кредита</label>
+<input name="start" type="date" required>
+<label>Дата окончания кредита</label>
+<input name="end" type="date" required>
+<label>Дата следующего платежа</label>
+<input name="next" type="date" required>
+<button>Добавить кредит</button>
+</form>
+<div id="credits"></div>
+</section>
+
+<section>
+<h2>Накопления и цели</h2>
+<form id="goal">
+<input name="name" placeholder="Название цели" required>
+<input name="target" type="number" min="1" placeholder="Необходимая сумма" required>
+<input name="saved" type="number" min="0" placeholder="Уже накоплено" required>
+<button>Добавить цель</button>
+</form>
+<div id="goals"></div>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let data = JSON.parse(localStorage.getItem('familyBudgetV1') || '{"operations":[],"credits":[],"goals":[]}');
+const money = n => Number(n).toLocaleString('ru-RU', {style:'currency',currency:'RUB'});
+
+function renderList(id, items, describe) {
+  $(id).replaceChildren();
+  items.forEach((item, i) => {
+    const row = document.createElement('article');
+    row.textContent = describe(item);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Удалить';
+    button.onclick = () => {
+      if (confirm('Удалить запись?')) {
+        items.splice(i,1);
+        save();
+      }
+    };
+    row.append(button);
+    $(id).append(row);
+  });
+}
+
+function save() {
+  localStorage.setItem('familyBudgetV1', JSON.stringify(data));
+  render();
+}
+
+function render() {
+  const total = type => data.operations.filter(x => x.type === type).reduce((s,x) => s + Number(x.amount),0);
+  $('income').textContent = money(total('income'));
+  $('expense').textContent = money(total('expense'));
+  $('balance').textContent = money(total('income')-total('expense'));
+  $('debt').textContent = money(data.credits.reduce((s,x) => s + Number(x.remaining),0));
+
+  renderList('operations',data.operations,x =>
+    `${x.date} | ${x.name} | ${x.type==='income'?'+':'−'}${money(x.amount)}`);
+
+  renderList('credits',data.credits,x =>
+    `${x.name} | Сумма: ${money(x.original)} | Остаток: ${money(x.remaining)} | Ставка: ${x.rate}% | Платёж: ${money(x.payment)} | Срок: ${x.start} — ${x.end} | Следующий платёж: ${x.next}`);
+
+  renderList('goals',data.goals,x =>
+    `${x.name} | ${money(x.saved)} из ${money(x.target)} | ${Math.round(x.saved/x.target*100)}%`);
+}
+
+function connect(form,key) {
+  $(form).onsubmit = e => {
+    e.preventDefault();
+    const item = Object.fromEntries(new FormData(e.target));
+    if (key==='credits' && item.end < item.start) {
+      alert('Проверьте даты кредита');
+      return;
+    }
+    data[key].push(item);
+    save();
+    e.target.reset();
+  };
+}
+connect('operation','operations');
+connect('credit','credits');
+connect('goal','goals');
+render();
+</script>
+</body>
+</html>
