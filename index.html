@@ -1,3 +1,444 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Семейный бюджет</title>
+<style>
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f4f5f7;margin:0;color:#222}header{background:#233b53;color:white;padding:22px;text-align:center}header h1{margin:0;font-size:26px}main{max-width:1000px;margin:auto;padding:16px}section{background:white;padding:18px;margin-bottom:16px;border-radius:12px}h2{font-size:21px;margin:0 0 15px}h3{margin:0 0 8px}input,select,button{font:inherit;padding:12px;margin:5px 0;width:100%;border:1px solid #ccc;border-radius:7px}button{background:#233b53;color:#fff;cursor:pointer;border:none}button:disabled{opacity:.55;cursor:wait}button.secondary{color:#233b53;background:#e8eef3}button.danger{background:#a53a3a}.grid,.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.card{background:#f4f5f7;border-radius:8px;padding:14px;min-width:0}.card strong{display:block;font-size:23px;margin-top:8px;overflow-wrap:anywhere}.positive{color:#23734c}.negative{color:#ae3c3c}.muted{color:#65717b;font-size:14px}.item{border-top:1px solid #e1e4e6;padding:14px 0;overflow-wrap:anywhere}.item:first-child{border-top:none}.item p{margin:8px 0}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{width:auto;flex:1;min-width:100px;padding:9px}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.toolbar button{width:auto}.status{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;font-size:14px;color:#245a47}.status.error{color:#a52a2a}.progress{height:12px;background:#dfe6eb;border-radius:9px;overflow:hidden}.progress span{display:block;height:100%;background:#23734c}.label{display:block;font-size:14px;margin-top:6px}label{min-width:0}form{margin:0 0 12px}.field{display:flex;flex-direction:column}.login{max-width:450px;margin:30px auto}nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}nav a{color:#233b53;background:#e7edf1;border-radius:7px;padding:10px;text-decoration:none}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #2369a1;outline-offset:2px}[hidden]{display:none!important}@media(max-width:480px){main{padding:10px}section{padding:13px}.grid,.cards{grid-template-columns:1fr}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<header><h1>Семейный бюджет</h1></header>
+<main>
+<section id="login" class="login">
+<h2>Вход в семейный бюджет</h2>
+<form id="loginForm">
+<label class="field">Электронная почта<input type="email" name="email" autocomplete="username" required></label>
+<label class="field">Пароль<input type="password" name="password" autocomplete="current-password" required></label>
+<button type="submit" id="loginButton">Войти</button>
+</form>
+<p class="muted">Вход для членов семьи, добавленных в Supabase.</p>
+<div id="loginStatus" class="status" role="status" aria-live="polite"></div>
+</section>
+<div id="app" hidden>
+<section>
+<div class="toolbar"><strong id="account"></strong><button id="refresh" type="button" class="secondary">Обновить</button><button id="logout" type="button" class="secondary">Выйти</button></div>
+<div id="appStatus" class="status" role="status" aria-live="polite"></div>
+<nav><a href="#balance">Баланс</a><a href="#operationsSection">Доходы и расходы</a><a href="#creditsSection">Кредиты и долги</a><a href="#goalsSection">Накопления</a></nav>
+</section>
+<section id="balance">
+<h2>Общий баланс</h2>
+<div class="cards">
+<div class="card">Доходы<strong id="totalIncome" class="positive">—</strong></div>
+<div class="card">Расходы<strong id="totalExpense" class="negative">—</strong></div>
+<div class="card">Остаток<strong id="totalBalance">—</strong></div>
+<div class="card">Остаток по кредитам и долгам<strong id="totalDebt">—</strong></div>
+<div class="card">Ежемесячные платежи<strong id="totalPayment">—</strong></div>
+<div class="card">Накопления<strong id="totalSaved">—</strong></div>
+</div>
+<p class="muted">Доходы и расходы за всё время; накопления и долги показаны отдельно.</p>
+</section>
+<section id="operationsSection">
+<h2>Доходы и расходы</h2>
+<form id="operationsForm">
+<div class="grid">
+<label class="field">Тип операции<select name="type"><option value="income">Доход</option><option value="expense">Расход</option></select></label>
+<label class="field">Название<input name="name" maxlength="160" placeholder="Например, зарплата" required></label>
+<label class="field">Сумма, ₽<input name="amount" type="number" step="0.01" min="0.01" required></label>
+<label class="field">Дата<input name="date" type="date" required></label>
+</div><button type="submit">Добавить операцию</button><button type="button" class="secondary cancel" hidden>Отменить редактирование</button>
+</form>
+<div id="operationsList"></div>
+</section>
+<section id="creditsSection">
+<h2>Кредиты и долги</h2>
+<form id="creditsForm">
+<div class="grid">
+<label class="field">Банк / название долга<input name="name" maxlength="160" required></label>
+<label class="field">Первоначальная сумма, ₽<input name="original" type="number" step="0.01" min="0.01" required></label>
+<label class="field">Остаток долга, ₽<input name="remaining" type="number" step="0.01" min="0" required></label>
+<label class="field">Годовая ставка, %<input name="rate" type="number" step="0.01" min="0" required></label>
+<label class="field">Платёж в месяц, ₽<input name="payment" type="number" step="0.01" min="0" required></label>
+<label class="field">Дата начала<input name="start" type="date"></label>
+<label class="field">Дата окончания<input name="end" type="date"></label>
+<label class="field">Ближайший платёж<input name="next" type="date"></label>
+</div><button type="submit">Добавить кредит / долг</button><button type="button" class="secondary cancel" hidden>Отменить редактирование</button>
+</form>
+<div id="creditsList"></div>
+<h3 style="margin-top:16px">Досрочное погашение</h3>
+<p class="muted">Список активных долгов по убыванию ставки. Это предварительное сравнение, без расчёта комиссий и индивидуальных условий банка.</p>
+<div id="creditPriority"></div>
+</section>
+<section id="goalsSection">
+<h2>Накопления и цели</h2>
+<form id="goalsForm">
+<div class="grid">
+<label class="field">Название цели<input name="name" maxlength="160" required></label>
+<label class="field">Целевая сумма, ₽<input name="target" type="number" step="0.01" min="0.01" required></label>
+<label class="field">Уже накоплено, ₽<input name="saved" type="number" step="0.01" min="0" value="0" required></label>
+</div><button type="submit">Добавить цель</button><button type="button" class="secondary cancel" hidden>Отменить редактирование</button>
+</form>
+<div id="goalsList"></div>
+</section>
+<section id="oldData" hidden>
+<h2>Старые данные</h2>
+<p class="muted">Найдена локальная версия бюджета familyBudgetV1. Она не будет автоматически удалена или перенесена.</p>
+<button id="backupOld" class="secondary" type="button">Скачать резервную копию старых данных</button>
+</section>
+</div>
+</main>
+<script>
+'use strict';
+
+// Вставьте ПУБЛИЧНЫЕ данные проекта Supabase из Блокнота.
+// Не используйте secret key и service_role в HTML.
+const SUPABASE_URL = 'https://bdjadprblxwliacfdpbz.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_7Xm0DlFsQ26u3DYlUnsJQA_UFkdyxaH';
+
+// Имена таблиц и полей, восстановленные из предыдущей версии.
+// Если в существующей базе используются иные названия, их необходимо сверить.
+const fields = {
+  operations: ['type','name','amount','date'],
+  credits: ['name','original','remaining','rate','payment','start','end','next'],
+  goals: ['name','target','saved']
+};
+const labels = {operations:'Добавить операцию',credits:'Добавить кредит / долг',goals:'Добавить цель'};
+const numbers = new Set(['amount','original','remaining','rate','payment','target','saved']);
+const dates = new Set(['date','start','end','next']);
+const $ = id => document.getElementById(id);
+let db, currentUser = null, loading = false, saving = false, generation = 0, ready = false;
+let data = {operations:[],credits:[],goals:[]};
+let edit = {operations:null,credits:null,goals:null};
+let operationValues = {income:'income', expense:'expense'};
+const money = v => new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(v)||0);
+const formatDate = d => d ? String(d).slice(0,10).split('-').reverse().join('.') : '—';
+const localDate = () => { const d = new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); };
+const income = t => ['income','доход','in','приход','+'].includes(String(t).toLowerCase().trim());
+const expense = t => ['expense','расход','out','трата','-'].includes(String(t).toLowerCase().trim());
+const sum = (arr,key) => arr.reduce((n,r)=>n+(Number(r[key])||0),0);
+
+function status(id,message,error=false){
+  $(id).textContent=message;
+  $(id).classList.toggle('error',error);
+}
+function el(tag,text,cls){
+  const node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);if(cls)node.className=cls;return node;
+}
+function resetForm(table){
+  const f=$(table+'Form');f.reset();edit[table]=null;
+  if(table==='operations')f.elements.date.value=localDate();
+  f.querySelector('[type=submit]').textContent=labels[table];
+  f.querySelector('.cancel').hidden=true;
+}
+function editRow(table,row){
+  const f=$(table+'Form');edit[table]=row.id;
+  for(const k of fields[table]){
+    let v=row[k]??'';
+    if(k==='type')v=income(v)?'income':'expense';
+    if(dates.has(k))v=String(v).slice(0,10);
+    f.elements[k].value=v;
+  }
+  f.querySelector('[type=submit]').textContent='Сохранить изменения';
+  f.querySelector('.cancel').hidden=false;
+  f.scrollIntoView({behavior:'smooth',block:'center'});
+  f.elements.name.focus({preventScroll:true});
+}
+function itemActions(table,row,item){
+  if(row.id==null)return;
+  const actions=el('div',undefined,'actions'), change=el('button','Изменить','secondary'), del=el('button','Удалить','danger');
+  change.type=del.type='button';
+  change.onclick=()=>editRow(table,row);
+  del.onclick=async()=>{
+    if(!confirm('Удалить запись «'+row.name+'»?'))return;
+    if(saving||!currentUser)return;
+    saving=true;
+    try{
+      const {error}=await db.from(table).delete().eq('id',row.id).select('id').single();
+      if(error)throw error;
+      if(edit[table]===row.id)resetForm(table);
+      await refresh(true);
+    }catch(e){status('appStatus','Удаление не выполнено: '+e.message,true);}
+    finally{saving=false;}
+  };
+  actions.append(change,del);item.append(actions);
+}
+function render(){
+  const o=data.operations,c=data.credits,g=data.goals;
+  const totalIn=sum(o.filter(r=>income(r.type)),'amount'),totalOut=sum(o.filter(r=>expense(r.type)),'amount');
+  $('totalIncome').textContent=money(totalIn);$('totalExpense').textContent=money(totalOut);$('totalBalance').textContent=money(totalIn-totalOut);
+  $('totalBalance').className=totalIn-totalOut<0?'negative':'positive';
+  $('totalDebt').textContent=money(sum(c,'remaining'));$('totalPayment').textContent=money(sum(c.filter(r=>Number(r.remaining)>0),'payment'));$('totalSaved').textContent=money(sum(g,'saved'));
+  for(const table of Object.keys(data)){
+    const list=$(table+'List');list.replaceChildren();
+    const rows=[...data[table]];
+    if(table==='operations')rows.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+    if(!rows.length){list.append(el('p','Записей пока нет.','muted'));continue;}
+    for(const row of rows){
+      const item=el('article',undefined,'item');item.append(el('h3',row.name||'Без названия'));
+      if(table==='operations'){
+        const sign=income(row.type)?'+':expense(row.type)?'−':'';
+        item.append(el('p',sign+' '+money(row.amount),income(row.type)?'positive':expense(row.type)?'negative':''),el('p',formatDate(row.date),'muted'));
+      }else if(table==='credits'){
+        item.append(el('p','Первоначальная сумма: '+money(row.original)),
+          el('p','Остаток: '+money(row.remaining)+' · Ставка: '+(Number(row.rate)||0)+'%'),
+          el('p','Платёж: '+money(row.payment)+' в месяц'),
+          el('p','Начало: '+formatDate(row.start)+' · Окончание: '+formatDate(row.end)),
+          el('p','Ближайший платёж: '+formatDate(row.next)));
+      }else{
+        const percent=Number(row.target)>0?Math.max(0,Math.min(100,Number(row.saved)/Number(row.target)*100)):0;
+        item.append(el('p',money(row.saved)+' из '+money(row.target)),el('p','Осталось: '+money(Math.max(0,Number(row.target)-Number(row.saved)))));
+        const track=el('div',undefined,'progress');const bar=el('span');bar.style.width=percent+'%';track.append(bar);item.append(track,el('p',percent.toFixed(1)+'%','muted'));
+      }
+      itemActions(table,row,item);list.append(item);
+    }
+  }
+  const priority=$('creditPriority');priority.replaceChildren();
+  const debts=c.filter(r=>Number(r.remaining)>0).sort((a,b)=>Number(b.rate)-Number(a.rate));
+  if(!debts.length)priority.append(el('p','Нет активных долгов.','muted'));
+  for(const [i,r] of debts.entries())priority.append(el('p',(i+1)+'. '+r.name+' — '+r.rate+'%, остаток '+money(r.remaining)));
+}
+
+async function refresh(report=true){
+  if(loading||!currentUser)return;
+  loading=true;const g=generation;
+  try{
+    const responses=await Promise.all(Object.keys(fields).map(table=>db.from(table).select('*')));
+    if(g!==generation)return;
+    const failed=responses.find(r=>r.error);if(failed)throw failed.error;
+    Object.keys(fields).forEach((t,i)=>{data[t]=responses[i].data||[];});
+    for(const r of data.operations){
+      if(income(r.type))operationValues.income=r.type;
+      else if(expense(r.type))operationValues.expense=r.type;
+    }
+    const first=data.operations.find(r=>typeof r.type==='string');
+    if(first){
+      const rus=/[А-Яа-яЁё]/.test(first.type);
+      if(rus){if(!data.operations.some(r=>income(r.type)))operationValues.income=first.type[0]===first.type[0].toUpperCase()?'Доход':'доход';
+              if(!data.operations.some(r=>expense(r.type)))operationValues.expense=first.type[0]===first.type[0].toUpperCase()?'Расход':'расход';}
+    }
+    ready=true;render();
+    if(report)status('appStatus','Данные обновлены: '+new Date().toLocaleTimeString('ru-RU'));
+  }catch(e){if(g===generation){ready=false;status('appStatus','Не удалось загрузить данные. Проверьте таблицы и права доступа: '+(e.message||e),true);}}
+  finally{loading=false;}
+}
+async function setSession(session){
+  generation++;currentUser=null;ready=false;
+  data={operations:[],credits:[],goals:[]};operationValues={income:'income',expense:'expense'};
+  for(const table of Object.keys(fields))resetForm(table);
+  render();$('app').hidden=true;$('login').hidden=false;
+  if(!session){status('loginStatus','');return;}
+  const g=generation;status('loginStatus','Проверяем доступ...');
+  try{
+    // Функция была создана вместе с политиками RLS в SQL Editor.
+    const {data:allowed,error}=await db.rpc('is_family_member');
+    if(g!==generation)return;
+    if(error)throw error;
+    if(allowed!==true)throw new Error('Пользователь не добавлен в family_members.');
+    currentUser=session.user;
+    $('account').textContent=currentUser.email||'Член семьи';
+    $('login').hidden=true;$('app').hidden=false;$('loginForm').reset();
+    $('oldData').hidden=!localStorage.getItem('familyBudgetV1');
+    await refresh(true);
+  }catch(e){
+    if(g!==generation)return;
+    await db.auth.signOut();
+    status('loginStatus','Доступ к семейному бюджету не получен: '+(e.message||e),true);
+  }
+}
+$('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();if(!db)return;
+  const f=e.currentTarget,button=$('loginButton');button.disabled=true;
+  status('loginStatus','Выполняется вход...');
+  try{
+    const {data:result,error}=await db.auth.signInWithPassword({email:f.elements.email.value.trim(),password:f.elements.password.value});
+    if(error)throw error;
+    await setSession(result.session);
+  }catch(err){status('loginStatus','Не удалось войти: '+(err.message||err),true);}
+  finally{button.disabled=false;f.elements.password.value='';}
+});
+$('logout').onclick=async()=>{
+  if(!db)return;
+  try{const {error}=await db.auth.signOut();if(error)throw error;await setSession(null);}
+  catch(e){status('appStatus','Ошибка выхода: '+e.message,true);}
+};
+$('refresh').onclick=()=>refresh(true);
+$('backupOld').onclick=()=>{
+  const text=localStorage.getItem('familyBudgetV1');if(!text)return;
+  const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  const a=el('a');a.href=url;a.download='familyBudgetV1-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+for(const table of Object.keys(fields)){
+  const form=$(table+'Form');resetForm(table);
+  form.querySelector('.cancel').onclick=()=>resetForm(table);
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!currentUser||!ready||saving){status('appStatus','Сначала дождитесь успешной загрузки данных.',true);return;}
+    const payload={};for(const k of fields[table]){
+      const raw=form.elements[k].value;
+      payload[k]=numbers.has(k)?Number(raw):dates.has(k)?raw||null:raw.trim();
+    }
+    if(table==='operations')payload.type=operationValues[payload.type];
+    if(!payload.name){status('appStatus','Укажите название.',true);return;}
+    if(table==='credits'&&payload.start&&payload.end&&payload.end<payload.start){status('appStatus','Окончание кредита должно быть не раньше начала.',true);return;}
+    const id=edit[table], button=form.querySelector('[type=submit]');button.disabled=true;saving=true;
+    try{
+      const query=id===null?db.from(table).insert(payload):db.from(table).update(payload).eq('id',id);
+      const {error}=await query.select('id').single();if(error)throw error;
+      resetForm(table);await refresh(true);
+    }catch(err){status('appStatus','Запись не сохранена: '+(err.message||err),true);}
+    finally{button.disabled=false;saving=false;}
+  });
+}
+async function init(){
+  if(!/^https:\/\//.test(SUPABASE_URL)||!SUPABASE_KEY.startsWith('sb_publishable_')){
+    $('loginButton').disabled=true;status('loginStatus','Сначала вставьте Project URL и Publishable key в две строки файла index.html.',true);return;
+  }
+  if(!window.supabase){$('loginButton').disabled=true;status('loginStatus','Не загрузилась библиотека Supabase. Проверьте интернет.',true);return;}
+  try{
+    db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+    const {data:result,error}=await db.auth.getSession();if(error)throw error;
+    await setSession(result.session);
+    db.auth.onAuthStateChange((event,session)=>{
+      if(event==='SIGNED_OUT'&&currentUser)setTimeout(()=>setSession(null),0);
+      if(event==='SIGNED_IN'&&session&&currentUser&&currentUser.id!==session.user.id)setTimeout(()=>setSession(session),0);
+    });
+  }catch(e){status('loginStatus','Ошибка подключения: '+(e.message||e),true);}
+}
+setInterval(()=>{if(currentUser&&!saving&&!document.hidden)refresh(false);},30000);
+document.addEventListener('visibilitychange',()=>{if(currentUser&&!document.hidden&&!saving)refresh(true);});
+init();
+</script>
+</body>
+</html>
+<script>
+(function(){
+  'use strict';
+  const root=document.createElement('section');
+  root.id='earlyCalculator';
+  root.style.cssText='background:#f4f5f7;margin:15px 0 0;padding:16px;border:1px solid #dfe6eb';
+  root.innerHTML=`
+    <h3>Калькулятор досрочного погашения</h3>
+    <div class="grid">
+      <label class="field">Кредит<select id="ecLoan"></select></label>
+      <label class="field">Досрочный платёж, ₽<input id="ecAmount" type="number" min="0" step="0.01" value="10000"></label>
+    </div>
+    <button id="ecRun" type="button">Рассчитать и сравнить кредиты</button>
+    <p class="muted">Модель: фиксированный аннуитетный платёж; досрочная сумма сразу уменьшает основной долг, ставка делится на 12. Без комиссий, страховок и уже начисленных процентов. Прогноз банка может отличаться.</p>
+    <div id="ecResult" aria-live="polite"></div>
+    <div id="ecCompare"></div>`;
+  document.getElementById('creditPriority').after(root);
+  const get=id=>document.getElementById(id);
+  const rub=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(n);
+  const round=n=>Math.round((n+Number.EPSILON)*100)/100;
+  const loans=()=>data.credits.filter(x=>Number(x.remaining)>0);
+  const td=(tr,t,tag='td')=>{let e=document.createElement(tag);e.textContent=t;e.style.cssText='padding:8px;border-bottom:1px solid #dfe6eb;white-space:nowrap;text-align:left';tr.append(e);};
+  function table(parent,header,rows){
+    const wrapper=document.createElement('div');wrapper.style.overflowX='auto';
+    const t=document.createElement('table');t.style.cssText='border-collapse:collapse;width:100%;font-size:14px';
+    for(const [i,row] of [header,...rows].entries()){
+      const tr=document.createElement('tr');row.forEach(x=>td(tr,x,i===0?'th':'td'));t.append(tr);
+    }
+    wrapper.append(t);parent.append(wrapper);
+  }
+  function line(parent,value,tag='p'){
+    const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;
+  }
+  function plan(balance,rate,payment){
+    balance=round(balance);payment=round(payment);
+    if(balance<=0)return {months:0,interest:0,paid:0,rows:[]};
+    if(!(payment>0)||rate<0||!Number.isFinite(rate)||!Number.isFinite(balance)||!Number.isFinite(payment))return null;
+    let interest=0,paid=0,rows=[];
+    for(let i=1;i<=1200;i++){
+      const fee=round(balance*rate),amount=round(Math.min(payment,balance+fee)),principal=round(amount-fee);
+      if(principal<=0)return null;
+      balance=round(Math.max(0,balance-principal));interest=round(interest+fee);paid=round(paid+amount);
+      rows.push([i,amount,fee,principal,balance]);
+      if(balance===0)return {months:i,interest,paid,rows};
+    }
+    return null;
+  }
+  function annuity(balance,r,n){
+    if(balance<=0||n<=0)return 0;
+    return round(r===0?balance/n:balance*r/(-Math.expm1(-n*Math.log1p(r))));
+  }
+  function calculate(loan,requested){
+    const balance=Number(loan.remaining),r=Number(loan.rate)/1200,p=Number(loan.payment);
+    const before=plan(balance,r,p);
+    if(!before)return null;
+    const early=round(Math.min(requested,balance)),remaining=round(balance-early);
+    const shorter=plan(remaining,r,p);
+    let newP=early===0?p:annuity(remaining,r,before.months);
+    let lower=plan(remaining,r,newP);
+    // Учитываем округление до копеек, чтобы не добавлять лишний месяц.
+    for(let i=0;lower&&lower.months>before.months&&i<120;i++){
+      newP=round(newP+0.01);lower=plan(remaining,r,newP);
+    }
+    if(!shorter||!lower)return null;
+    return {before,shorter,lower,early,remaining,p,newP,saving:round(before.interest-shorter.interest)};
+  }
+  function sync(){
+    const select=get('ecLoan'),old=select.value;
+    select.replaceChildren();
+    for(const l of loans()){
+      const o=document.createElement('option');o.value=String(l.id);o.textContent=l.name;select.append(o);
+    }
+    if([...select.options].some(o=>o.value===old))select.value=old;
+    draw();
+  }
+  function draw(){
+    const out=get('ecResult'),comp=get('ecCompare');out.replaceChildren();comp.replaceChildren();
+    const all=loans(),loan=all.find(l=>String(l.id)===get('ecLoan').value);
+    const amount=Number(get('ecAmount').value);
+    if(!loan){line(out,'Добавьте активный кредит для расчёта.');return;}
+    if(get('ecAmount').value===''||!Number.isFinite(amount)||amount<0){line(out,'Введите неотрицательную сумму досрочного платежа.');return;}
+    const a=calculate(loan,amount);
+    if(!a){line(out,'Не удаётся построить график. Проверьте сумму долга, ставку и платёж: платёж должен покрывать проценты и часть основного долга.');}
+    else{
+      line(out,loan.name,'h3');
+      line(out,'Досрочно: '+rub(a.early)+' · Новый основной долг: '+rub(a.remaining));
+      if(amount>a.early)line(out,'Неиспользованная сумма: '+rub(amount-a.early));
+      const future=(p,e)=>rub(p.paid+e);
+      table(out,['Показатель','Без досрочного','Сократить срок','Уменьшить платёж'],[
+        ['Платёж в месяц',rub(a.p),rub(a.remaining>0?a.p:0),rub(a.newP)],
+        ['Осталось платежей',a.before.months,a.shorter.months,a.lower.months],
+        ['Будущие проценты / переплата',rub(a.before.interest),rub(a.shorter.interest),rub(a.lower.interest)],
+        ['Экономия процентов',rub(0),rub(a.before.interest-a.shorter.interest),rub(a.before.interest-a.lower.interest)],
+        ['Всего выплат от сегодня',future(a.before,0),future(a.shorter,a.early),future(a.lower,a.early)]
+      ]);
+      line(out,'Срок сокращается на '+(a.before.months-a.shorter.months)+' мес. При уменьшении платежа ежемесячная нагрузка снизится на '+rub(a.p-a.newP)+'.');
+      line(out,'Срок рассчитан по текущему остатку, ставке и платежу. Историческая переплата и договорная дата окончания не используются.');
+      if(loan.end&&loan.next){
+        const d=new Date(loan.end+'T12:00:00'),n=new Date(loan.next+'T12:00:00');
+        if(!isNaN(+d)&&!isNaN(+n)){
+          const contractual=(d.getFullYear()-n.getFullYear())*12+d.getMonth()-n.getMonth()+1;
+          if(Math.abs(contractual-a.before.months)>1)line(out,'Внимание: даты договора не совпадают с расчётным сроком. Проверьте остаток и платёж по графику банка.');
+        }
+      }
+      for(const [title,scenario] of [['График без досрочного погашения',a.before],['График при сокращении срока',a.shorter],['График при уменьшении платежа',a.lower]]){
+        const details=document.createElement('details');details.style.marginTop='10px';
+        line(details,title,'summary');
+        table(details,['Месяц','Платёж','Проценты','В основной долг','Остаток'],scenario.rows.map(r=>[r[0],...r.slice(1).map(rub)]));
+        out.append(details);
+      }
+    }
+    line(comp,'Сравнение кредитов на одну досрочную сумму','h3');
+    const results=all.map(l=>({l,a:calculate(l,amount)})).filter(x=>x.a).sort((a,b)=>b.a.saving-a.a.saving);
+    if(results.length)table(comp,['Кредит','Досрочно','Экономия процентов','Срок уменьшится'],results.map(x=>[x.l.name,rub(x.a.early),rub(x.a.saving),(x.a.before.months-x.a.shorter.months)+' мес.']));
+    if(results.length<all.length)line(comp,'Некоторые кредиты исключены: исходные данные не позволяют построить график.');
+    line(comp,'Сравнение – для одного платежа и сокращения срока, без оптимизации распределения денег между кредитами. Расчёт не изменяет данные в базе.');
+  }
+  get('ecRun').addEventListener('click',draw);
+  get('ecLoan').addEventListener('change',draw);
+  get('ecAmount').addEventListener('input',draw);
+  const previousRender=render;
+  render=function(){previousRender();sync();};
+  sync();
+})();
+</script>
+</body>
+
 <script>
 (function(){
   'use strict';
