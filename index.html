@@ -1,154 +1,122 @@
-
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Семейный бюджет</title>
-<style>
-* { box-sizing: border-box; }
-body { font-family: Arial, sans-serif; background: #f4f5f7; margin: 0; color: #222; }
-header { background: #233b53; color: white; padding: 22px; text-align: center; }
-main { max-width: 1000px; margin: auto; padding: 16px; }
-section { background: white; padding: 18px; margin-bottom: 16px; border-radius: 12px; }
-input, select, button { font: inherit; padding: 12px; margin: 5px 0; width: 100%; border: 1px solid #ccc; border-radius: 7px; }
-button { background: #233b53; color: white; cursor: pointer; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 10px; }
-.card { background: #eef2f5; padding: 15px; border-radius: 8px; }
-strong { display: block; margin-top: 8px; font-size: 22px; }
-small { color: #555; }
-article { border-bottom: 1px solid #ddd; padding: 12px 0; overflow-wrap: anywhere; }
-</style>
-</head>
-<body>
-<header>
-<h1>Наш семейный бюджет</h1>
-<p>Доходы, расходы, кредиты и накопления</p>
-</header>
-<main>
-<section>
-<h2>Общий баланс</h2>
-<div class="cards">
-<div class="card">Доходы<strong id="income">0 ₽</strong></div>
-<div class="card">Расходы<strong id="expense">0 ₽</strong></div>
-<div class="card">Остаток<strong id="balance">0 ₽</strong></div>
-<div class="card">Долги<strong id="debt">0 ₽</strong></div>
-</div>
-<p><small>Тестовая версия. Данные пока сохраняются только в этом браузере. Используйте вымышленные суммы.</small></p>
-</section>
-
-<section>
-<h2>Доходы и расходы</h2>
-<form id="operation">
-<select name="type">
-<option value="income">Доход</option>
-<option value="expense">Расход</option>
-</select>
-<input name="name" placeholder="Название операции" required>
-<input name="amount" type="number" min="0.01" step="0.01" placeholder="Сумма, ₽" required>
-<input name="date" type="date" required>
-<button>Добавить операцию</button>
-</form>
-<div id="operations"></div>
-</section>
-
-<section>
-<h2>Кредиты и долги</h2>
-<form id="credit">
-<input name="name" placeholder="Банк или название кредита" required>
-<label>Первоначальная сумма кредита</label>
-<input name="original" type="number" min="0" step="0.01" required>
-<label>Текущий остаток долга</label>
-<input name="remaining" type="number" min="0" step="0.01" required>
-<label>Годовая процентная ставка, %</label>
-<input name="rate" type="number" min="0" step="0.01" required>
-<label>Ежемесячный платёж, ₽</label>
-<input name="payment" type="number" min="0" step="0.01" required>
-<label>Дата начала кредита</label>
-<input name="start" type="date" required>
-<label>Дата окончания кредита</label>
-<input name="end" type="date" required>
-<label>Дата следующего платежа</label>
-<input name="next" type="date" required>
-<button>Добавить кредит</button>
-</form>
-<div id="credits"></div>
-</section>
-
-<section>
-<h2>Накопления и цели</h2>
-<form id="goal">
-<input name="name" placeholder="Название цели" required>
-<input name="target" type="number" min="1" placeholder="Необходимая сумма" required>
-<input name="saved" type="number" min="0" placeholder="Уже накоплено" required>
-<button>Добавить цель</button>
-</form>
-<div id="goals"></div>
-</section>
-</main>
 <script>
-const $ = id => document.getElementById(id);
-let data = JSON.parse(localStorage.getItem('familyBudgetV1') || '{"operations":[],"credits":[],"goals":[]}');
-const money = n => Number(n).toLocaleString('ru-RU', {style:'currency',currency:'RUB'});
-
-function renderList(id, items, describe) {
-  $(id).replaceChildren();
-  items.forEach((item, i) => {
-    const row = document.createElement('article');
-    row.textContent = describe(item);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = 'Удалить';
-    button.onclick = () => {
-      if (confirm('Удалить запись?')) {
-        items.splice(i,1);
-        save();
-      }
-    };
-    row.append(button);
-    $(id).append(row);
-  });
-}
-
-function save() {
-  localStorage.setItem('familyBudgetV1', JSON.stringify(data));
-  render();
-}
-
-function render() {
-  const total = type => data.operations.filter(x => x.type === type).reduce((s,x) => s + Number(x.amount),0);
-  $('income').textContent = money(total('income'));
-  $('expense').textContent = money(total('expense'));
-  $('balance').textContent = money(total('income')-total('expense'));
-  $('debt').textContent = money(data.credits.reduce((s,x) => s + Number(x.remaining),0));
-
-  renderList('operations',data.operations,x =>
-    `${x.date} | ${x.name} | ${x.type==='income'?'+':'−'}${money(x.amount)}`);
-
-  renderList('credits',data.credits,x =>
-    `${x.name} | Сумма: ${money(x.original)} | Остаток: ${money(x.remaining)} | Ставка: ${x.rate}% | Платёж: ${money(x.payment)} | Срок: ${x.start} — ${x.end} | Следующий платёж: ${x.next}`);
-
-  renderList('goals',data.goals,x =>
-    `${x.name} | ${money(x.saved)} из ${money(x.target)} | ${Math.round(x.saved/x.target*100)}%`);
-}
-
-function connect(form,key) {
-  $(form).onsubmit = e => {
-    e.preventDefault();
-    const item = Object.fromEntries(new FormData(e.target));
-    if (key==='credits' && item.end < item.start) {
-      alert('Проверьте даты кредита');
-      return;
+(function(){
+  'use strict';
+  if(document.getElementById('lifeCredit'))return;
+  const root=document.getElementById('earlyCalculator');
+  if(!root){alert('Сначала необходимо установить калькулятор досрочного погашения.');return;}
+  const box=document.createElement('div');
+  box.id='lifeCredit';
+  box.style.cssText='margin-top:20px;padding:15px;background:white;border-radius:8px';
+  box.innerHTML=`
+    <h3>Переплата и экономия за весь срок кредита</h3>
+    <p class="muted">Укажите суммы процентов из первоначального графика и из выписки банка. Не включайте основной долг, страховки и комиссии. Уже уплаченные проценты — на дату указанного остатка долга.</p>
+    <div class="grid">
+      <label class="field">Проценты по первоначальному графику, ₽
+        <input id="lifePlanned" type="number" step="0.01" min="0" placeholder="Из первоначального графика">
+      </label>
+      <label class="field">Проценты уже уплачены, ₽
+        <input id="lifePaid" type="number" step="0.01" min="0" placeholder="Из выписки банка">
+      </label>
+    </div>
+    <button id="lifeSave" type="button">Сохранить данные по выбранному кредиту</button>
+    <div id="lifeStatus" class="status" role="status"></div>
+    <div id="lifeResult" aria-live="polite"></div>
+    <p class="muted">Экономия за весь срок = первоначально запланированные проценты минус уже уплаченные и будущие проценты. Отрицательная экономия означает увеличение переплаты. Расчёт приблизительный, пока будущий график не подтверждён банком.</p>`;
+  document.getElementById('ecResult').after(box);
+  const el=id=>document.getElementById(id);
+  const fmt=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(n);
+  const rnd=n=>Math.round((n+Number.EPSILON)*100)/100;
+  const getLoan=()=>data.credits.find(r=>String(r.id)===el('ecLoan').value);
+  let selected=null,dirty=false,busy=false;
+  function msg(s,error=false){
+    el('lifeStatus').textContent=s;
+    el('lifeStatus').classList.toggle('error',error);
+  }
+  function inputValue(id){
+    const val=el(id).value;
+    if(val==='')return null;
+    const n=Number(val);
+    return Number.isFinite(n)&&n>=0&&n<=9999999999999.99?rnd(n):NaN;
+  }
+  function futureInterest(){
+    const table=el('ecResult').querySelector('table');
+    if(!table)return null;
+    const row=Array.from(table.rows).find(r=>r.cells[0]?.textContent.trim()==='Будущие проценты / переплата');
+    if(!row||row.cells.length!==4)return null;
+    const values=Array.from(row.cells).slice(1).map(c=>{
+      const s=c.textContent.trim().replace(/[^0-9,.-]/g,'').replace(',','.');
+      return s===''?NaN:Number(s);
+    });
+    return values.every(Number.isFinite)?values:null;
+  }
+  function display(){
+    const out=el('lifeResult');out.replaceChildren();
+    const planned=inputValue('lifePlanned'),paid=inputValue('lifePaid'),future=futureInterest();
+    const loan=getLoan();
+    if(!loan){out.textContent='Выберите активный кредит.';return;}
+    if(Number.isNaN(planned)||Number.isNaN(paid)){out.textContent='Введите корректные неотрицательные суммы.';return;}
+    if(!future){out.textContent='Сначала рассчитайте будущие проценты в калькуляторе выше.';return;}
+    const v=n=>n===null?'Не указано':fmt(n);
+    const total=future.map(i=>paid===null?null:rnd(paid+i));
+    const savings=total.map(i=>planned===null||i===null?null:rnd(planned-i));
+    const rows=[
+      ['Показатель','Без нового досрочного платежа','Сократить срок','Уменьшить платёж'],
+      ['Первоначальная переплата по процентам',v(planned),v(planned),v(planned)],
+      ['Проценты уже уплачены',v(paid),v(paid),v(paid)],
+      ['Будущие проценты',...future.map(v)],
+      ['Итоговая переплата за весь срок',...total.map(v)],
+      ['Общая экономия за весь срок',...savings.map(v)]
+    ];
+    const wrap=document.createElement('div');wrap.style.overflowX='auto';
+    const table=document.createElement('table');table.style.cssText='border-collapse:collapse;width:100%;font-size:14px';
+    rows.forEach((r,i)=>{
+      const tr=document.createElement('tr');
+      r.forEach((s,j)=>{
+        const c=document.createElement(i===0?'th':'td');c.textContent=s;
+        c.style.cssText='padding:8px;border-bottom:1px solid #dfe6eb;text-align:left;white-space:nowrap;'+(i>=4?'font-weight:bold;':'');
+        if(i===5&&j>0&&savings[j-1]!==null)c.style.color=savings[j-1]<0?'#a53a3a':'#23734c';
+        tr.append(c);
+      });
+      table.append(tr);
+    });
+    wrap.append(table);out.append(wrap);
+    if(planned===null||paid===null){
+      const p=document.createElement('p');p.className='muted';p.textContent='Заполните оба поля, чтобы увидеть экономию за весь срок. Если процентов не было, введите 0.';out.append(p);
     }
-    data[key].push(item);
-    save();
-    e.target.reset();
-  };
-}
-connect('operation','operations');
-connect('credit','credits');
-connect('goal','goals');
-render();
+  }
+  function sync(force=false){
+    const loan=getLoan(),id=loan?String(loan.id):null;
+    if(id!==selected){selected=id;dirty=false;msg('');force=true;}
+    if(force||!dirty){
+      el('lifePlanned').value=loan?.planned_interest_total??'';
+      el('lifePaid').value=loan?.paid_interest_total??'';
+    }
+    el('lifeSave').disabled=busy||!loan;
+    display();
+  }
+  el('lifePlanned').addEventListener('input',()=>{dirty=true;msg('Изменения не сохранены.');display();});
+  el('lifePaid').addEventListener('input',()=>{dirty=true;msg('Изменения не сохранены.');display();});
+  el('ecLoan').addEventListener('change',()=>sync(true));
+  el('ecAmount').addEventListener('input',display);
+  el('ecRun').addEventListener('click',display);
+  el('lifeSave').addEventListener('click',async()=>{
+    const loan=getLoan(),planned=inputValue('lifePlanned'),paid=inputValue('lifePaid');
+    if(!loan||!currentUser||busy||saving||!ready){msg('Дождитесь загрузки данных.',true);return;}
+    if(Number.isNaN(planned)||Number.isNaN(paid)){msg('Некорректная сумма.',true);return;}
+    busy=true;saving=true;el('lifeSave').disabled=true;
+    try{
+      const payload={planned_interest_total:planned,paid_interest_total:paid};
+      const {error}=await db.from('credits').update(payload).eq('id',loan.id).select('id').single();
+      if(error)throw error;
+      Object.assign(loan,payload);
+      dirty=false;sync(true);msg('Данные сохранены в семейной базе.');
+      await refresh(false);
+    }catch(error){msg('Не удалось сохранить: '+(error.message||error),true);}
+    finally{busy=false;saving=false;sync();}
+  });
+  const oldRender=render;
+  render=function(){oldRender();sync();};
+  sync(true);
+})();
 </script>
 </body>
-</html>
